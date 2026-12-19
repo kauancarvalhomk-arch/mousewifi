@@ -1,0 +1,11 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=13.1
+mss>=9.0.1
+Pillow>=10.4.0
+pynput>=1.7.7
+zeroconf>=0.136.0
+qrcode>=8.0
+httpx>=0.27.2
+pystray>=0.19.5
+pyinstaller>=6.10.0

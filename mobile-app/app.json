@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "MouseWifi",
+    "slug": "mousewifi",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "mousewifi",
+    "android": {
+      "package": "dev.kauan.mousewifi",
+      "adaptiveIcon": {
+        "backgroundColor": "#070b10"
+      },
+      "permissions": [
+        "CAMERA",
+        "ACCESS_WIFI_STATE",
+        "ACCESS_NETWORK_STATE",
+        "INTERNET"
+      ],
+      "usesCleartextTraffic": true
+    },
+    "ios": {
+      "bundleIdentifier": "dev.kauan.mousewifi",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Usada para ler o QR Code de pareamento do agente MouseWifi no PC.",
+        "NSLocalNetworkUsageDescription": "Usada para conectar e listar os PCs da sua rede Wi-Fi local."
+      }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permitir acesso à câmera para escanear o QR Code do seu PC."
+        }
+      ]
+    ]
+  }
+}
