@@ -10,6 +10,7 @@ import os
 import platform
 import secrets
 import socket
+import struct
 import sys
 import time
 import urllib.parse
@@ -257,15 +258,98 @@ pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=p
         data, _ = await asyncio.to_thread(streamer.capture_jpeg, monitor, width, quality)
         return Response(content=data, media_type="image/jpeg")
 
+    def _enable_tcp_nodelay(ws: WebSocket) -> None:
+        try:
+            transport = getattr(ws, "_transport", None)
+            if transport is None:
+                scope_transport = ws.scope.get("transport")
+                transport = scope_transport
+            if transport is not None:
+                sock = transport.get_extra_info("socket")
+                if sock is not None:
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
+
+    @app.websocket("/ws/screen")
+    async def ws_screen(ws: WebSocket):
+        """Canal WebSocket dedicado ao espelhamento da tela para nunca travar o input do mouse."""
+        await ws.accept()
+        _enable_tcp_nodelay(ws)
+        authenticated = not bool(config["pin"])
+        monitor_index = 1
+        fps = 14
+        quality = 50
+        max_width = 760
+        streaming = False
+        stream_task: Optional[asyncio.Task] = None
+
+        async def _stream_loop():
+            nonlocal monitor_index, fps, quality, max_width
+            while streaming:
+                t0 = time.monotonic()
+                try:
+                    jpeg, mon = await asyncio.to_thread(
+                        streamer.capture_jpeg, monitor_index, max_width, quality
+                    )
+                    cx, cy = controller.cursor_position()
+                    nx = max(0.0, min(1.0, (cx - mon.left) / max(1, mon.width)))
+                    ny = max(0.0, min(1.0, (cy - mon.top) / max(1, mon.height)))
+                    # Frame único: [0x02][cx_u16][cy_u16][monitor_u8] + JPEG (zero mensagens extras!)
+                    header = struct.pack(">BHHB", 0x02, int(nx * 65535), int(ny * 65535), mon.index & 0xFF)
+                    await ws.send_bytes(header + jpeg)
+                except Exception:
+                    break
+                elapsed = time.monotonic() - t0
+                delay = max(0.015, (1.0 / max(4, min(25, fps))) - elapsed)
+                await asyncio.sleep(delay)
+
+        try:
+            while True:
+                raw = await ws.receive_text()
+                msg = json.loads(raw)
+                kind = msg.get("type")
+                if kind == "auth":
+                    if not config["pin"] or str(msg.get("pin", "")).strip() == config["pin"]:
+                        authenticated = True
+                        await ws.send_json({"type": "auth_ok"})
+                    else:
+                        await ws.send_json({"type": "auth_error"})
+                elif kind == "config" and authenticated:
+                    if "monitor" in msg:
+                        monitor_index = int(msg["monitor"])
+                    if "fps" in msg:
+                        fps = int(msg["fps"])
+                    if "quality" in msg:
+                        quality = int(msg["quality"])
+                    if "width" in msg:
+                        max_width = int(msg["width"])
+                    want = bool(msg.get("enabled", True))
+                    if want and not streaming:
+                        streaming = True
+                        stream_task = asyncio.create_task(_stream_loop())
+                    elif not want and streaming:
+                        streaming = False
+                        if stream_task:
+                            stream_task.cancel()
+                            stream_task = None
+        except WebSocketDisconnect:
+            pass
+        finally:
+            streaming = False
+            if stream_task:
+                stream_task.cancel()
+
     @app.websocket("/ws")
     async def ws_control(ws: WebSocket):
         await ws.accept()
+        _enable_tcp_nodelay(ws)
         authenticated = not bool(config["pin"])
         screen_enabled = False
         monitor_index = 1
-        fps = 16
-        quality = 58
-        max_width = 960
+        fps = 14
+        quality = 52
+        max_width = 800
         stream_task: Optional[asyncio.Task] = None
 
         async def send_screen_loop():
@@ -276,10 +360,7 @@ pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=p
                     jpeg, mon = await asyncio.to_thread(
                         streamer.capture_jpeg, monitor_index, max_width, quality
                     )
-                    # Prefixo 0x01 identifica frame JPEG binário
                     await ws.send_bytes(b"\x01" + jpeg)
-
-                    # Envia posição relativa do cursor para desenhar o ponteiro na tela espelhada
                     cx, cy = controller.cursor_position()
                     nx = (cx - mon.left) / max(1, mon.width)
                     ny = (cy - mon.top) / max(1, mon.height)
@@ -294,7 +375,7 @@ pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=p
                 except Exception:
                     break
                 elapsed = time.monotonic() - t0
-                delay = max(0.02, (1.0 / max(4, min(30, fps))) - elapsed)
+                delay = max(0.02, (1.0 / max(4, min(25, fps))) - elapsed)
                 await asyncio.sleep(delay)
 
         try:
@@ -308,7 +389,30 @@ pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=p
             )
 
             while True:
-                raw = await ws.receive_text()
+                event = await ws.receive()
+                if event.get("type") == "websocket.disconnect":
+                    break
+
+                # Caminho rápido binário (latência < 1 ms, zero JSON parse)
+                raw_bytes = event.get("bytes")
+                if raw_bytes:
+                    if not authenticated:
+                        continue
+                    op = raw_bytes[0]
+                    if op == 0x10 and len(raw_bytes) >= 5:
+                        dx_i, dy_i = struct.unpack(">hh", raw_bytes[1:5])
+                        controller.move_rel(dx_i / 10.0, dy_i / 10.0)
+                    elif op == 0x11 and len(raw_bytes) >= 5:
+                        dx_i, dy_i = struct.unpack(">hh", raw_bytes[1:5])
+                        controller.scroll(dx_i / 10.0, dy_i / 10.0)
+                    elif op == 0x12 and len(raw_bytes) >= 3:
+                        btn_map = {0: "left", 1: "right", 2: "middle"}
+                        controller.click(btn_map.get(raw_bytes[1], "left"), raw_bytes[2] or 1)
+                    continue
+
+                raw = event.get("text")
+                if not raw:
+                    continue
                 msg = json.loads(raw)
                 kind = msg.get("type")
 
@@ -475,7 +579,13 @@ def main() -> None:
         )
 
     app = create_app(config, args.port)
-    uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=args.port,
+        log_level="warning",
+        ws_per_message_deflate=False,
+    )
 
 
 if __name__ == "__main__":

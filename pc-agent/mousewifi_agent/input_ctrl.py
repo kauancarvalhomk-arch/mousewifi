@@ -130,6 +130,8 @@ class InputController:
     def __init__(self) -> None:
         self._mouse = None
         self._keyboard = None
+        self._rem_x = 0.0
+        self._rem_y = 0.0
         if not IS_WINDOWS:
             from pynput.keyboard import Controller as KbController
             from pynput.mouse import Controller as MouseController
@@ -153,8 +155,13 @@ class InputController:
         return 0, 0
 
     def move_rel(self, dx: float, dy: float) -> None:
-        ix = int(round(dx))
-        iy = int(round(dy))
+        """Move com acumulador subpixel para movimentos lentos ficarem macios sem perda."""
+        total_x = dx + self._rem_x
+        total_y = dy + self._rem_y
+        ix = int(total_x)
+        iy = int(total_y)
+        self._rem_x = total_x - ix
+        self._rem_y = total_y - iy
         if ix == 0 and iy == 0:
             return
         if IS_WINDOWS:

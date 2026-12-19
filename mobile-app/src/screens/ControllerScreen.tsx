@@ -47,7 +47,13 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
   const [activeMonitor, setActiveMonitor] = useState(1);
   const [qualityPreset, setQualityPreset] = useState<"fast" | "balanced" | "sharp">("balanced");
   const [textDraft, setTextDraft] = useState("");
-  const [sensitivity] = useState(1.7);
+  const [sensitivityPreset, setSensitivityPreset] = useState<"low" | "normal" | "high">("normal");
+
+  const sensitivityRef = useRef(1.85);
+  useEffect(() => {
+    sensitivityRef.current =
+      sensitivityPreset === "low" ? 1.25 : sensitivityPreset === "high" ? 2.65 : 1.85;
+  }, [sensitivityPreset]);
 
   const clientRef = useRef<PcSocketClient | null>(null);
   const lastTouchRef = useRef<{ x: number; y: number; time: number; moved: boolean; fingers: number }>({
@@ -110,7 +116,7 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
           const dx = evt.nativeEvent.pageX - lastTouchRef.current.x;
           const dy = evt.nativeEvent.pageY - lastTouchRef.current.y;
 
-          if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) {
+          if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) {
             lastTouchRef.current.moved = true;
           }
           lastTouchRef.current.x = evt.nativeEvent.pageX;
@@ -118,9 +124,13 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
           lastTouchRef.current.fingers = fingers;
 
           if (touches.length >= 2) {
-            clientRef.current?.scroll(0, -dy * 0.08);
+            clientRef.current?.scroll(0, -dy * 0.1);
           } else {
-            clientRef.current?.queueMove(dx * sensitivity, dy * sensitivity);
+            // Curva natural de aceleração: precisão em movimento lento, alcance rápido em arraste veloz
+            const speed = Math.hypot(dx, dy);
+            const accel = speed < 3 ? 0.9 : Math.min(2.4, 0.9 + (speed - 3) * 0.085);
+            const gain = sensitivityRef.current * accel;
+            clientRef.current?.queueMove(dx * gain, dy * gain);
           }
         },
         onPanResponderRelease: () => {
@@ -132,7 +142,7 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
           }
         },
       }),
-    [sensitivity]
+    []
   );
 
   const sendDraft = () => {
@@ -215,6 +225,32 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
           <View style={styles.padSurface} {...panResponder.panHandlers}>
             <Text style={styles.padHint}>1 dedo move</Text>
             <Text style={styles.padHintSub}>Toque para clicar ou use dois dedos para rolar</Text>
+          </View>
+
+          <View style={styles.sensRow}>
+            <Text style={styles.sensLabel}>Velocidade</Text>
+            <View style={styles.sensRail}>
+              {(
+                [
+                  { id: "low", label: "Preciso" },
+                  { id: "normal", label: "Normal" },
+                  { id: "high", label: "Rápido" },
+                ] as const
+              ).map((item) => {
+                const active = sensitivityPreset === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => setSensitivityPreset(item.id)}
+                    style={[styles.sensBtn, active && styles.sensBtnActive]}
+                  >
+                    <Text style={[styles.sensBtnText, active && styles.sensBtnTextActive]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           <View style={styles.mouseButtons}>
@@ -425,6 +461,42 @@ const styles = StyleSheet.create({
   mouseButtons: {
     flexDirection: "row",
     gap: space[8],
+  },
+  sensRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space[12],
+  },
+  sensLabel: {
+    ...typeScale.labelMedium,
+    color: colors.muted,
+  },
+  sensRail: {
+    flexDirection: "row",
+    backgroundColor: colors.paper2,
+    borderRadius: radius[12],
+    padding: space[4],
+    borderWidth: 1,
+    borderColor: colors.rule,
+    gap: space[4],
+  },
+  sensBtn: {
+    height: 36,
+    paddingHorizontal: space[12],
+    borderRadius: radius[8],
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sensBtnActive: {
+    backgroundColor: colors.paper3,
+  },
+  sensBtnText: {
+    ...typeScale.labelMedium,
+    color: colors.muted,
+  },
+  sensBtnTextActive: {
+    color: colors.accent,
   },
   clickBtn: {
     flex: 2,
