@@ -22,11 +22,13 @@ async function getReleaseInfo(): Promise<ReleaseInfo> {
         repo: REPO,
         tag: "v0.1.0",
         hasBinaryRelease: false,
+        hasAndroidApk: false,
         releasesPage,
         sourceZip: fallbackZip,
         windowsUrl: fallbackZip,
         macosUrl: fallbackZip,
         linuxUrl: fallbackZip,
+        androidApkUrl: null,
       };
     }
 
@@ -36,27 +38,32 @@ async function getReleaseInfo(): Promise<ReleaseInfo> {
       : [];
     const findAsset = (pattern: RegExp) =>
       assets.find((a) => pattern.test(a.name))?.browser_download_url;
+    const androidApkUrl = findAsset(/android.*\.apk$/i) || null;
 
     return {
       repo: REPO,
       tag: data.tag_name || "v0.1.0",
       hasBinaryRelease: assets.length > 0,
+      hasAndroidApk: Boolean(androidApkUrl),
       releasesPage: data.html_url || releasesPage,
       sourceZip: fallbackZip,
       windowsUrl: findAsset(/windows.*\.exe$/i) || fallbackZip,
       macosUrl: findAsset(/macos/i) || fallbackZip,
       linuxUrl: findAsset(/linux/i) || fallbackZip,
+      androidApkUrl,
     };
   } catch {
     return {
       repo: REPO,
       tag: "v0.1.0",
       hasBinaryRelease: false,
+      hasAndroidApk: false,
       releasesPage,
       sourceZip: fallbackZip,
       windowsUrl: fallbackZip,
       macosUrl: fallbackZip,
       linuxUrl: fallbackZip,
+      androidApkUrl: null,
     };
   }
 }

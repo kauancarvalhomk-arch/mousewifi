@@ -44,17 +44,20 @@ export async function GET() {
     const windowsUrl = findAsset(/windows.*\.exe$/i) || fallbackZip;
     const macosUrl = findAsset(/macos/i) || fallbackZip;
     const linuxUrl = findAsset(/linux/i) || fallbackZip;
+    const androidApkUrl = findAsset(/android.*\.apk$/i) || null;
 
     return NextResponse.json({
       repo: REPO,
       tag: data.tag_name || "v0.1.0",
       publishedAt: data.published_at || null,
       hasBinaryRelease: assets.length > 0,
+      hasAndroidApk: Boolean(androidApkUrl),
       releasesPage: data.html_url || releasesPage,
       sourceZip: fallbackZip,
       windowsUrl,
       macosUrl,
       linuxUrl,
+      androidApkUrl,
       assets: assets.map((a) => ({
         name: a.name,
         url: a.browser_download_url,

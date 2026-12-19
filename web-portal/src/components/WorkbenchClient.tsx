@@ -23,11 +23,13 @@ export interface ReleaseInfo {
   repo: string;
   tag: string;
   hasBinaryRelease: boolean;
+  hasAndroidApk: boolean;
   releasesPage: string;
   sourceZip: string;
   windowsUrl: string;
   macosUrl: string;
   linuxUrl: string;
+  androidApkUrl: string | null;
 }
 
 type WorkbenchTab = "list" | "remote";
@@ -662,18 +664,31 @@ export function WorkbenchClient({ release }: { release: ReleaseInfo }) {
                 <div className="download-row__text">
                   <h3 className="download-row__title">App nativo para celular</h3>
                   <p className="download-row__desc">
-                    Projeto React Native Expo pronto na pasta mobile-app com build APK via EAS.
+                    {release.hasAndroidApk
+                      ? `APK Android pronto da versão ${release.tag} e código React Native Expo para iOS.`
+                      : "Projeto React Native Expo com build automático de APK Android pelo GitHub Actions."}
                   </p>
                 </div>
               </div>
               <div className="download-row__actions">
+                {release.androidApkUrl ? (
+                  <a
+                    href={release.androidApkUrl}
+                    className="btn btn--s btn--tonal"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <HugeIcon name="download" size="sm" />
+                    <span>Baixar APK Android</span>
+                  </a>
+                ) : null}
                 <a
                   href={`https://github.com/${release.repo}/tree/main/mobile-app`}
                   className="btn btn--s btn--outline"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <span>Abrir código mobile</span>
+                  <span>Código mobile</span>
                 </a>
               </div>
             </div>
