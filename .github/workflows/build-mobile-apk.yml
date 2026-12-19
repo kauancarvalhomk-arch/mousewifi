@@ -39,7 +39,9 @@ jobs:
 
       - name: Expo prebuild Android
         working-directory: mobile-app
-        run: npx expo prebuild --platform android --non-interactive
+        run: |
+          npx expo prebuild --platform android --non-interactive
+          grep -q 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml || (echo "ERRO: usesCleartextTraffic ausente no AndroidManifest.xml" && exit 1)
 
       - name: Build standalone Android APK
         working-directory: mobile-app/android

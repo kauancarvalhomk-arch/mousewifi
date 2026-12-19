@@ -21,7 +21,7 @@ import qrcode
 import uvicorn
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from . import __version__
 from .discovery import (
@@ -60,8 +60,8 @@ def load_or_create_config(
         cfg["room"] = "minha-rede"
     if not cfg.get("name"):
         cfg["name"] = socket.gethostname()
-    if "portal_url" not in cfg:
-        cfg["portal_url"] = os.environ.get("MOUSEWIFI_PORTAL_URL", "")
+    if not cfg.get("portal_url"):
+        cfg["portal_url"] = os.environ.get("MOUSEWIFI_PORTAL_URL", "https://mousewifi.vercel.app")
 
     if pin_override:
         cfg["pin"] = pin_override.strip()
@@ -153,6 +153,57 @@ def create_app(config: dict, port: int) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.get("/", response_class=HTMLResponse)
+    async def local_remote_ui():
+        return HTMLResponse(
+            f"""<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>MouseWifi · {config['name']}</title>
+<style>
+body{{margin:0;background:#070b10;color:#eef1f4;font-family:system-ui,sans-serif;padding:16px;display:flex;flex-direction:column;gap:12px;height:100dvh;box-sizing:border-box}}
+.row{{display:flex;gap:8px;align-items:center}}.btn{{height:48px;padding:0 16px;border-radius:999px;border:1px solid #37414f;background:#10151c;color:#eef1f4;font-weight:500;cursor:pointer}}
+.btn.p{{background:#c5f34b;color:#131c05;border:0}}.pad{{flex:1;background:#10151c;border:1px solid #37414f;border-radius:16px;touch-action:none;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}}
+img{{width:100%;height:100%;object-fit:contain;display:none}}input{{height:48px;border-radius:12px;border:1px solid #37414f;background:#10151c;color:#eef1f4;padding:0 12px;flex:1}}
+</style></head><body>
+<div class="row"><strong>{config['name']}</strong><span id="st" style="color:#8c97a4;margin-left:auto">Desconectado</span></div>
+<div class="row"><input id="pin" placeholder="PIN (4 dígitos)" inputmode="numeric"><button class="btn p" id="con">Conectar</button><button class="btn" id="scr">Tela</button></div>
+<div class="pad" id="pad"><span id="hint" style="color:#8c97a4">Arraste para mover · Toque para clicar</span><img id="img" alt="Tela ao vivo"></div>
+<div class="row"><button class="btn" style="flex:1" id="bl">Esquerdo</button><button class="btn" style="flex:1" id="br">Direito</button></div>
+<script>
+let ws,screenOn=false,lx=0,ly=0,moved=false,downT=0,prevUrl=null;
+const st=document.getElementById('st'),img=document.getElementById('img'),hint=document.getElementById('hint');
+function send(o){{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));}}
+document.getElementById('con').onclick=()=>{{
+  if(ws)ws.close();
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.binaryType='arraybuffer';
+  st.textContent='Conectando...';
+  ws.onopen=()=>send({{type:'auth',pin:document.getElementById('pin').value.trim()}});
+  ws.onmessage=(e)=>{{
+    if(typeof e.data==='string'){{
+      const m=JSON.parse(e.data);
+      if(m.type==='auth_ok'||(m.type==='hello'&&m.authenticated)){{st.textContent='Conectado';st.style.color='#c5f34b';}}
+      if(m.type==='auth_error'){{st.textContent='PIN incorreto';st.style.color='#f26b6b';}}
+      return;
+    }}
+    const v=new Uint8Array(e.data);
+    if(v.length>2&&v[0]===1){{
+      const url=URL.createObjectURL(new Blob([v.subarray(1)],{{type:'image/jpeg'}}));
+      if(prevUrl)URL.revokeObjectURL(prevUrl);prevUrl=url;img.src=url;img.style.display='block';hint.style.display='none';
+    }}
+  }};
+  ws.onclose=()=>{{st.textContent='Desconectado';st.style.color='#8c97a4';screenOn=false;}};
+}};
+document.getElementById('scr').onclick=()=>{{screenOn=!screenOn;send({{type:'screen',enabled:screenOn,fps:15,quality:55,width:960}});if(!screenOn){{img.style.display='none';hint.style.display='block';}}}};
+document.getElementById('bl').onclick=()=>send({{type:'click',button:'left'}});
+document.getElementById('br').onclick=()=>send({{type:'click',button:'right'}});
+const pad=document.getElementById('pad');
+pad.onpointerdown=(e)=>{{pad.setPointerCapture(e.pointerId);lx=e.clientX;ly=e.clientY;moved=false;downT=Date.now();}};
+pad.onpointermove=(e)=>{{if(!e.buttons)return;const dx=e.clientX-lx,dy=e.clientY-ly;if(Math.abs(dx)>2||Math.abs(dy)>2)moved=true;lx=e.clientX;ly=e.clientY;send({{type:'move',dx:dx*1.7,dy:dy*1.7}});}};
+pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=pad.getBoundingClientRect();send({{type:'abs_click',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,button:'left'}});}}else{{send({{type:'click',button:'left'}});}}}}}};
+</script></body></html>"""
+        )
 
     @app.get("/api/info")
     async def get_info():
@@ -355,6 +406,12 @@ def print_banner(config: dict, port: int) -> None:
     qr.add_data(uri)
     qr.make(fit=True)
     qr.print_ascii(invert=True)
+    if platform.system() == "Windows":
+        print("\n  Se o celular nao conectar no Wi-Fi (Rede Publica), libere a porta")
+        print(f"  no Firewall executando o PowerShell como Administrador:")
+        print(
+            f'  New-NetFirewallRule -DisplayName "MouseWifi {port}" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow'
+        )
     print("\n  Pressione Ctrl+C para encerrar.\n")
 
 

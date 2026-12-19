@@ -148,10 +148,26 @@ export function ControllerScreen({ device, pin, onDisconnect }: ControllerScreen
           <Text style={styles.deviceName} numberOfLines={1}>
             {device.name}
           </Text>
-          <Text style={styles.deviceMeta}>
-            {connState === "connected" ? "Conectado na LAN" : connState}
+          <Text style={[styles.deviceMeta, connState !== "connected" && { color: colors.muted }]}>
+            {connState === "connected"
+              ? `Conectado em ${device.ip}:${device.port}`
+              : connState === "connecting"
+                ? `Conectando a ${device.ip}:${device.port}…`
+                : connState === "authenticating"
+                  ? "Validando PIN…"
+                  : "Desconectado"}
           </Text>
         </View>
+
+        {connState !== "connected" && connState !== "connecting" && (
+          <Pressable
+            onPress={() => clientRef.current?.connect(device, pin)}
+            style={styles.disconnectBtn}
+            accessibilityLabel="Tentar reconectar"
+          >
+            <HugeIcon name="reload" size={20} color={colors.accent} />
+          </Pressable>
+        )}
 
         <Pressable
           onPress={onDisconnect}

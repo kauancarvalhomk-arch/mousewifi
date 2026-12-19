@@ -112,6 +112,27 @@ export async function fetchPortalDevices(portalUrl: string, room: string): Promi
   }
 }
 
+function parseQueryParams(query: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!query) return out;
+  const pairs = query.split("&");
+  for (const pair of pairs) {
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    const rawKey = eq === -1 ? pair : pair.slice(0, eq);
+    const rawVal = eq === -1 ? "" : pair.slice(eq + 1);
+    const safeDecode = (s: string) => {
+      try {
+        return decodeURIComponent(s.replace(/\+/g, " "));
+      } catch {
+        return s;
+      }
+    };
+    out[safeDecode(rawKey)] = safeDecode(rawVal);
+  }
+  return out;
+}
+
 export function parsePairingUri(uri: string): {
   host: string;
   port: number;
@@ -120,19 +141,19 @@ export function parsePairingUri(uri: string): {
   room: string;
 } | null {
   try {
-    if (!uri.startsWith("mousewifi://")) return null;
-    const queryIndex = uri.indexOf("?");
+    const trimmed = uri.trim();
+    if (!trimmed.toLowerCase().startsWith("mousewifi://")) return null;
+    const queryIndex = trimmed.indexOf("?");
     if (queryIndex === -1) return null;
-    const query = uri.slice(queryIndex + 1);
-    const params = new URLSearchParams(query);
-    const host = params.get("host");
+    const params = parseQueryParams(trimmed.slice(queryIndex + 1));
+    const host = (params.host || "").trim();
     if (!host) return null;
     return {
       host,
-      port: Number(params.get("port") || 8765),
-      pin: params.get("pin") || "",
-      name: params.get("name") || host,
-      room: params.get("room") || "minha-rede",
+      port: Number(params.port || 8765) || 8765,
+      pin: (params.pin || "").trim(),
+      name: (params.name || host).trim(),
+      room: (params.room || "minha-rede").trim(),
     };
   } catch {
     return null;

@@ -14,6 +14,7 @@ interface QrScannerScreenProps {
 export function QrScannerScreen({ onScanned, onCancel }: QrScannerScreenProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("Aponte para o QR Code do MouseWifi Agent");
 
   if (!permission) {
     return <SafeAreaView style={styles.safe} />;
@@ -44,8 +45,12 @@ export function QrScannerScreen({ onScanned, onCancel }: QrScannerScreenProps) {
         onBarcodeScanned={({ data }) => {
           if (scanned) return;
           const parsed = parsePairingUri(data);
-          if (!parsed) return;
+          if (!parsed) {
+            setStatusMsg("QR Code não pertence ao MouseWifi Agent. Tente o QR exibido no terminal do PC.");
+            return;
+          }
           setScanned(true);
+          setStatusMsg(`Conectando a ${parsed.name} (${parsed.host}:${parsed.port})…`);
           onScanned(
             {
               id: `${parsed.host}:${parsed.port}`,
@@ -66,7 +71,7 @@ export function QrScannerScreen({ onScanned, onCancel }: QrScannerScreenProps) {
       />
 
       <View style={styles.overlay}>
-        <Text style={styles.overlayText}>Aponte para o QR Code do MouseWifi Agent</Text>
+        <Text style={styles.overlayText}>{statusMsg}</Text>
         <Pressable onPress={onCancel} style={styles.cancelBtn}>
           <Text style={styles.ghostText}>Cancelar</Text>
         </Pressable>

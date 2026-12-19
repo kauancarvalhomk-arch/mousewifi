@@ -31,6 +31,8 @@ export class PcSocketClient {
   private pin = "";
   private moveQueue = { dx: 0, dy: 0 };
   private moveTimer: ReturnType<typeof setInterval> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectedOnce = false;
 
   constructor(callbacks: SocketCallbacks) {
     this.callbacks = callbacks;
@@ -39,6 +41,7 @@ export class PcSocketClient {
   connect(device: PcDevice, pin: string): void {
     this.disconnect();
     this.pin = pin.trim();
+    this.connectedOnce = false;
     this.callbacks.onStateChange("connecting");
 
     const url = `ws://${device.ip}:${device.port}/ws`;
@@ -46,7 +49,26 @@ export class PcSocketClient {
     ws.binaryType = "arraybuffer";
     this.ws = ws;
 
+    this.connectTimer = setTimeout(() => {
+      if (!this.connectedOnce && this.ws === ws) {
+        try {
+          ws.close();
+        } catch {
+          // Ignora
+        }
+        this.callbacks.onStateChange(
+          "error",
+          `Tempo esgotado em ${device.ip}:${device.port}. Libere a porta 8765 no Firewall do Windows e confirme que ambos estão no mesmo Wi-Fi.`
+        );
+      }
+    }, 6500);
+
     ws.onopen = () => {
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
+      this.connectedOnce = true;
       this.callbacks.onStateChange("authenticating");
       if (this.pin) {
         this.sendJson({ type: "auth", pin: this.pin });
@@ -95,19 +117,33 @@ export class PcSocketClient {
     };
 
     ws.onerror = () => {
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
       this.callbacks.onStateChange(
         "error",
-        "Não foi possível conectar ao PC. Verifique se ambos estão no mesmo Wi-Fi."
+        `Não foi possível conectar a ${device.ip}:${device.port}. Verifique o Firewall do Windows (porta 8765) e se celular e PC estão no mesmo Wi-Fi.`
       );
     };
 
     ws.onclose = () => {
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
       this.stopMoveFlush();
-      this.callbacks.onStateChange("disconnected");
+      if (this.connectedOnce) {
+        this.callbacks.onStateChange("disconnected", "Conexão encerrada pelo PC.");
+      }
     };
   }
 
   disconnect(): void {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     this.stopMoveFlush();
     if (this.ws) {
       try {
