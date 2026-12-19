@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,6 +24,7 @@ import {
   upsertSavedDevice,
 } from "../services/discovery";
 import { PcDevice } from "../services/types";
+import { APP_VERSION, AppUpdateInfo, checkAppUpdate } from "../services/updater";
 import { colors, radius, space, typeScale } from "../theme/tokens";
 
 interface DevicesScreenProps {
@@ -41,6 +43,7 @@ export function DevicesScreen({ onConnect, onOpenScanner }: DevicesScreenProps) 
   const [pinTarget, setPinTarget] = useState<PcDevice | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
 
   const refreshDevices = useCallback(async (activeSettings: AppSettings) => {
     setLoading(true);
@@ -84,6 +87,9 @@ export function DevicesScreen({ onConnect, onOpenScanner }: DevicesScreenProps) 
     loadSettings().then((loaded) => {
       setSettings(loaded);
       refreshDevices(loaded);
+    });
+    checkAppUpdate().then((info) => {
+      if (info?.hasUpdate) setUpdateInfo(info);
     });
   }, [refreshDevices]);
 
@@ -183,6 +189,22 @@ export function DevicesScreen({ onConnect, onOpenScanner }: DevicesScreenProps) 
             <HugeIcon name="reload" size={20} color={colors.ink} />
           </Pressable>
         </View>
+
+        {updateInfo?.hasUpdate && (
+          <View style={styles.updateBanner}>
+            <View style={styles.updateTextCol}>
+              <Text style={styles.updateTitle}>Nova versão v{updateInfo.latestVersion} disponível</Text>
+              <Text style={styles.updateSub}>Atualize o app com 1 toque pelo GitHub Releases</Text>
+            </View>
+            <Pressable
+              onPress={() => Linking.openURL(updateInfo.apkUrl)}
+              style={({ pressed }) => [styles.primaryPill, pressed && styles.pressed]}
+            >
+              <HugeIcon name="download" size={16} color={colors.accentInk} />
+              <Text style={styles.primaryPillText}>Atualizar</Text>
+            </Pressable>
+          </View>
+        )}
 
         {errorMsg && (
           <View style={styles.errorBox}>
@@ -285,6 +307,23 @@ export function DevicesScreen({ onConnect, onOpenScanner }: DevicesScreenProps) 
             </Pressable>
           </View>
         )}
+
+        <View style={styles.versionFoot}>
+          <Text style={styles.versionText}>MouseWifi v{APP_VERSION}</Text>
+          <Pressable
+            onPress={() =>
+              checkAppUpdate().then((info) => {
+                if (info?.hasUpdate) {
+                  setUpdateInfo(info);
+                } else {
+                  setErrorMsg(null);
+                }
+              })
+            }
+          >
+            <Text style={styles.checkUpdateText}>Verificar atualização</Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -464,5 +503,42 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
+  },
+  updateBanner: {
+    backgroundColor: colors.paper2,
+    borderRadius: radius[16],
+    borderWidth: 1,
+    borderColor: colors.accent,
+    padding: space[16],
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space[12],
+  },
+  updateTextCol: {
+    flex: 1,
+    gap: space[2],
+  },
+  updateTitle: {
+    ...typeScale.titleSmall,
+    color: colors.ink,
+  },
+  updateSub: {
+    ...typeScale.bodySmall,
+    color: colors.muted,
+  },
+  versionFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: space[8],
+  },
+  versionText: {
+    ...typeScale.bodySmall,
+    color: colors.muted,
+  },
+  checkUpdateText: {
+    ...typeScale.labelMedium,
+    color: colors.ink2,
   },
 });

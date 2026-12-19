@@ -33,6 +33,7 @@ from .discovery import (
 from .input_ctrl import InputController
 from .screen_stream import ScreenStreamer
 from .tray import start_tray
+from .updater import check_for_update, download_and_replace_windows_exe, run_startup_auto_update
 
 CONFIG_DIR = Path.home() / ".mousewifi"
 CONFIG_FILE = CONFIG_DIR / "config.json"
@@ -210,6 +211,26 @@ pad.onpointerup=(e)=>{{if(!moved&&Date.now()-downT<250){{if(screenOn){{const r=p
         payload = device_payload()
         payload["monitorsList"] = [m.to_dict() for m in streamer.list_monitors()]
         return JSONResponse(payload)
+
+    @app.get("/api/update")
+    async def get_update_status():
+        info = await asyncio.to_thread(check_for_update, 5.0)
+        return JSONResponse(info or {"currentVersion": __version__, "hasUpdate": False})
+
+    @app.post("/api/update")
+    async def trigger_update():
+        info = await asyncio.to_thread(check_for_update, 5.0)
+        if not info or not info.get("hasUpdate") or not info.get("downloadUrl"):
+            return JSONResponse({"ok": False, "message": "Já está na versão mais recente."})
+        ok = await asyncio.to_thread(
+            download_and_replace_windows_exe, info["downloadUrl"], sys.argv[1:]
+        )
+        if ok:
+            asyncio.get_running_loop().call_later(0.4, lambda: os._exit(0))
+            return JSONResponse({"ok": True, "updatingTo": info["latestVersion"]})
+        return JSONResponse(
+            {"ok": False, "message": "Auto-update disponível no executável Windows (.exe)."}
+        )
 
     @app.get("/api/qr")
     async def get_qr():
@@ -428,7 +449,11 @@ def main() -> None:
         help="URL do portal Vercel para listar este PC automaticamente no app",
     )
     parser.add_argument("--no-tray", action="store_true", help="Não abrir ícone na bandeja do sistema")
+    parser.add_argument("--no-auto-update", action="store_true", help="Desativar atualização automática ao iniciar")
     args = parser.parse_args()
+
+    if not args.no_auto_update:
+        run_startup_auto_update(sys.argv[1:])
 
     config = load_or_create_config(
         pin_override=args.pin,
@@ -446,6 +471,7 @@ def main() -> None:
             pin=config["pin"],
             room=config["room"],
             on_quit=lambda: os._exit(0),
+            on_check_update=lambda: run_startup_auto_update(sys.argv[1:]),
         )
 
     app = create_app(config, args.port)

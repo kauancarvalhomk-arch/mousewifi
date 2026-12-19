@@ -13,6 +13,7 @@ def start_tray(
     pin: str,
     room: str,
     on_quit: Callable[[], None],
+    on_check_update: Optional[Callable[[], None]] = None,
 ) -> Optional[threading.Thread]:
     try:
         import pystray
@@ -30,14 +31,22 @@ def start_tray(
         icon.stop()
         on_quit()
 
-    menu = pystray.Menu(
+    def _update(_icon, _item):
+        if on_check_update:
+            threading.Thread(target=on_check_update, daemon=True).start()
+
+    items = [
         pystray.MenuItem(f"MouseWifi · {name}", lambda: None, enabled=False),
         pystray.MenuItem(f"IP: {ip}:{port}", lambda: None, enabled=False),
         pystray.MenuItem(f"PIN: {pin}", lambda: None, enabled=False),
         pystray.MenuItem(f"Sala: {room}", lambda: None, enabled=False),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Encerrar agente", _quit),
-    )
+    ]
+    if on_check_update:
+        items.append(pystray.MenuItem("Verificar atualização", _update))
+    items.append(pystray.MenuItem("Encerrar agente", _quit))
+
+    menu = pystray.Menu(*items)
 
     icon = pystray.Icon("mousewifi", img, f"MouseWifi ({ip}:{port})", menu)
     thread = threading.Thread(target=icon.run, name="mousewifi-tray", daemon=True)
