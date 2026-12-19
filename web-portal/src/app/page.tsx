@@ -91,19 +91,14 @@ export default async function HomePage() {
             <a href="#arquitetura" className="nav-link">
               Arquitetura
             </a>
-            <a href="#downloads" className="nav-link">
+            <a href="/baixar" className="nav-link">
               Downloads
             </a>
           </nav>
 
-          <a
-            href={release.windowsUrl}
-            className="btn btn--s btn--outline"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a href="/baixar" className="btn btn--s btn--outline">
             <HugeIcon name="download" size="sm" />
-            <span>Baixar agente</span>
+            <span>Baixar PC e APK</span>
           </a>
         </div>
       </header>

@@ -216,19 +216,13 @@ export function WorkbenchClient({ release }: { release: ReleaseInfo }) {
               </p>
 
               <div className="hero__actions">
-                <a
-                  href={release.windowsUrl}
-                  className="btn btn--m btn--primary"
-                  target="_blank"
-                  rel="noreferrer"
-                >
+                <a href="/api/download/windows" className="btn btn--m btn--primary">
                   <HugeIcon name="download" size="lg" />
-                  <span>
-                    {release.hasBinaryRelease ? "Baixar para Windows" : "Baixar pacote PC"}
-                  </span>
+                  <span>Baixar para PC (.exe)</span>
                 </a>
-                <a href="#downloads" className="btn btn--m btn--outline">
-                  <span>Outras plataformas</span>
+                <a href="/api/download/android" className="btn btn--m btn--outline">
+                  <HugeIcon name="smart-phone" size="md" />
+                  <span>Baixar APK Android</span>
                 </a>
               </div>
             </div>
@@ -611,14 +605,9 @@ export function WorkbenchClient({ release }: { release: ReleaseInfo }) {
                 </div>
               </div>
               <div className="download-row__actions">
-                <a
-                  href={release.windowsUrl}
-                  className="btn btn--m btn--primary"
-                  target="_blank"
-                  rel="noreferrer"
-                >
+                <a href="/api/download/windows" className="btn btn--m btn--primary">
                   <HugeIcon name="download" size="md" />
-                  <span>{release.hasBinaryRelease ? "Baixar .exe" : "Baixar para Windows"}</span>
+                  <span>Baixar .exe</span>
                 </a>
               </div>
             </div>
@@ -671,17 +660,10 @@ export function WorkbenchClient({ release }: { release: ReleaseInfo }) {
                 </div>
               </div>
               <div className="download-row__actions">
-                {release.androidApkUrl ? (
-                  <a
-                    href={release.androidApkUrl}
-                    className="btn btn--s btn--tonal"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <HugeIcon name="download" size="sm" />
-                    <span>Baixar APK Android</span>
-                  </a>
-                ) : null}
+                <a href="/api/download/android" className="btn btn--s btn--tonal">
+                  <HugeIcon name="download" size="sm" />
+                  <span>Baixar APK Android</span>
+                </a>
                 <a
                   href={`https://github.com/${release.repo}/tree/main/mobile-app`}
                   className="btn btn--s btn--outline"
